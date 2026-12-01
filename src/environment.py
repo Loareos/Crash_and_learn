@@ -1,78 +1,88 @@
 import gymnasium as gym
+from gymnasium import spaces
 import numpy as np
-from framework.env_simulation import (
-    reset,
-    get_obs,
-    apply_action,
-    simulation_step,
-    get_step_info,
-    close,
-    set_map,
-)
+import framework.env_simulation as env_sim
 from src.features import (
-    format_observation,
+    preprocess_observation,
     calculate_reward
 )
 
-metadata = {"render_mode": []}
+MAX_SPEED = 10.0
+MAX_STEERING = 0.4189
+MAX_LIDAR_DISTANCE = 15.0
+
+NUM_CARS = 1
+
+
+def check_terminated(obs: dict, info: dict) -> bool:
+    status = info["agent_status"][0]
+    if status == 0:
+        return True
+    if status == 2:
+        return True
+    if info["stagnation"][0]:
+        return True
+    return False
+
 
 class CrashLearnEnv(gym.Env):
-    def __init__(self, render_mode=None):
+    
+    metadata = {"render_mode": []}
+
+    def __init__(self):
         super().__init__()
-        self.render_mode = render_mode
-        self.action_space = gym.spaces.Box(
-            low=np.array([-2.0, -0.4189], dtype=np.float32),
-            high=np.array([10.0, 0.4189], dtype=np.float32),
+        observation_size = (
+            100+
+            1+
+            1+
+            1+
+            1
+        )
+
+        self.observation_space = spaces.Box(
+            low=0.0, high=1.0,
+            shape=(observation_size,),
             dtype=np.float32
         )
-        self.observation_space = gym.spaces.Dict({
-            # lidar contient 100 nombres, chacun compris entre 0.1 et 15
-            "lidar": gym.spaces.Box(low=0.1, high=15.0, shape=(100,), dtype=np.float32),
-            "velocity": gym.spaces.Box(low=-2.0,high=10.0,shape=(1,),dtype=np.float32),
-            "steering": gym.spaces.Box(low=-0.4189,high=0.4189,shape=(1,),dtype=np.float32),
-            "progress": gym.spaces.Box(low=0.0,high=1.0,shape=(1,),dtype=np.float32),
-            "lap_count": gym.spaces.Box(low=0,high=np.inf,shape=(1,),dtype=np.float32),
-            # "rank": gym.spaces.Box(low=,high=,shape=,dtype=np.float32),
-            # "opponents": gym.spaces.,
-        })
-        self.car_id = 0
+        self.action_space = spaces.Box(
+            low=-1.0, high=1.0,
+            shape=(2,),
+            dtype=np.float32
+        )
+        self.last_observation = None
 
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
-        reset()
-        raw_obs = get_obs(self.car_id)
-        observation = format_observation(raw_obs)
-        return observation, {}
+        env_sim.reset(NUM_CARS)
+        obs = env_sim.get_obs(0)
+        info = env_sim.get_step_info()
+        state = preprocess_observation(obs, info)
+        self.last_observation = state
+        return state, info
 
     def step(self,action):
 
         action = np.asarray(action, dtype=np.float32)
-        speed = float(action[0])
-        steering = float(action[1])
-
-        apply_action(self.car_id, speed, steering)
-        simulation_step()
-        
-        raw_obs = get_obs(self.car_id)
-        observation = format_observation(raw_obs)
-        step_info = get_step_info()
-
-        reward = calculate_reward(observation,step_info,speed)
-
-        terminated = (
-            step_info["collisions"]["wall"][self.car_id] 
-            or step_info["collisions"]["vehicle"][self.car_id]
+        target_speed = ((action[0] + 1.0) * 0.5 * MAX_SPEED)
+        steering = float(action[1] * MAX_STEERING)
+        env_sim.apply_action(
+            agent_id=0,
+            target_speed=float(target_speed),
+            steering=float(steering)
         )
-
+        env_sim.simulation_step()
+        obs = env_sim.get_obs(0)
+        info = env_sim.get_step_info()
+        state = preprocess_observation(obs, info)
+        reward = calculate_reward(obs, info, action)
+        terminated = check_terminated(obs, info)
         truncated = False
+        self.last_observation = state
 
-        return observation, float(reward), terminated, truncated, {
-            "reward": float(reward),
-            "progress_delta": float(step_info["progress_delta"][self.car_id])
-        }
-    
+        return (state, reward, terminated, truncated, {})
+
     def render(self):
-        return None
+        pass
 
     def close(self):
-        close()
+        env_sim.close()
