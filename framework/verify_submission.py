@@ -21,7 +21,8 @@ from pathlib import Path
 import numpy as np
 
 # Import agent_loader from same directory (shared with tournament)
-from framework.agent_loader import validate_and_load_agent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from agent_loader import validate_and_load_agent
 
 ALLOWED_MODULES = {"onnxruntime", "numpy", "os"}
 MAX_OPSET = 17

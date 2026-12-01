@@ -33,8 +33,8 @@ import yaml
 # CLI
 # ---------------------------------------------------------------------------
 RECORD_DIR = "/app/recordings"
-_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-_maps_dir = os.path.join(_REPO_ROOT, "maps", "examples")
+_SIM_DIR = os.path.dirname(os.path.abspath(__file__))
+_maps_dir = os.path.join(_SIM_DIR, "maps", "examples")
 _default_map = os.path.join(_maps_dir, "example_map.yaml") if os.path.exists(_maps_dir) else None
 
 parser = argparse.ArgumentParser(description="Replay a recorded episode")
@@ -48,6 +48,8 @@ parser.add_argument("--telemetry", action="store_true", default=True,
                     help="Show telemetry overlay (default: on)")
 parser.add_argument("--no-telemetry", dest="telemetry", action="store_false",
                     help="Hide telemetry overlay for cleaner video output")
+parser.add_argument("--hold", type=float, default=5.0,
+                    help="Seconds holding the final ranking card at the end of the MP4 (0 = off)")
 args = parser.parse_args()
 
 if args.npz is None:
@@ -119,7 +121,7 @@ if "map_name" in ep:
     if name == "example":
         auto = os.path.join(_maps_dir, "example_map.yaml")
     else:
-        auto = os.path.join(_REPO_ROOT, "maps", name, f"{name}_map.yaml")
+        auto = os.path.join(_SIM_DIR, "maps", name, f"{name}_map.yaml")
     if os.path.exists(auto):
         map_yaml = auto
         print(f"Auto-detected map: {auto}")
@@ -181,7 +183,7 @@ def _lidar_segments(x, y, theta, scan):
 # High-Speed OpenCV Video Pipeline (Bypasses Matplotlib completely on --record)
 # ---------------------------------------------------------------------------
 OUT_W, OUT_H = 1920, 1080
-MAX_SS = 3          # supersampling max de la carte (qualité vs ms/frame)
+MAX_SS = 3          # max map supersampling (quality vs ms/frame)
 
 _BODY = np.array([[.29,.07],[.24,.135],[-.19,.155],[-.27,.12],[-.29,0.],
                   [-.27,-.12],[-.19,-.155],[.24,-.135],[.29,-.07]], np.float32)
@@ -192,12 +194,21 @@ _WHEEL_POS = [(.19,.147),(.19,-.147),(-.19,.147),(-.19,-.147)]
 _BGR_COLORS = [(53,107,255),(240,201,76),(120,241,123),(133,37,247)]
 
 
-def _export_video_opencv(output_path, follow=False, show_telemetry=True):
+def _order_at(i):
+    """Standings at frame i: ranks if available, else FINISHED > active > DNF."""
+    if ranks is not None:
+        return sorted(range(num_cars), key=lambda c: (ranks[i,c], -lap_count[i,c], -progress[i,c]))
+    return sorted(range(num_cars),
+                  key=lambda c: (0 if status[i,c] == 2 else (1 if status[i,c] == 1 else 2),
+                                 -lap_count[i,c], -progress[i,c]))
+
+
+def _export_video_opencv(output_path, follow=False, show_telemetry=True, hold_sec=5.0):
     import cv2
     t0 = time.perf_counter()
     fps = max(1, round(1.0 / sim_dt))
 
-    # --- facteur de supersampling déduit de la taille réelle du viewport ---
+    # --- supersampling factor from the actual viewport size ---
     if follow:
         vw = vh = 2.0 * half_win
     else:
@@ -206,7 +217,7 @@ def _export_video_opencv(output_path, follow=False, show_telemetry=True):
     SS = 1
     lw = max(1, SS)
 
-    # --- carte de base : upscale unique + léger adoucissement des bords ---
+    # --- base map: single upscale + light edge softening ---
     if img.ndim == 2:
         base = cv2.cvtColor(((1.0 - img.astype(np.float32)/255.0)*215 + 22).astype(np.uint8),
                             cv2.COLOR_GRAY2BGR)
@@ -214,9 +225,9 @@ def _export_video_opencv(output_path, follow=False, show_telemetry=True):
         base = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
     base = cv2.resize(base, (w*SS, h*SS), interpolation=cv2.INTER_LINEAR)
     if SS > 1:
-        base = cv2.GaussianBlur(base, (0, 0), SS*0.45)   # supprime l'escalier des pixels-murs
+        base = cv2.GaussianBlur(base, (0, 0), SS*0.45)   # removes the wall-pixel staircase
 
-    def w2p(x, y):  # monde -> pixel de l'image supersamplée
+    def w2p(x, y):  # world -> pixel in the supersampled image
         return np.int32((x - ox)/res*SS), np.int32((h - 1 - (y - oy)/res)*SS)
 
     u0_t, v1_t = w2p(track_extent[0], track_extent[2])
@@ -225,7 +236,7 @@ def _export_video_opencv(output_path, follow=False, show_telemetry=True):
     v0_t, v1_t = max(0, int(v0_t)), min(h*SS, int(v1_t))
     half_px = int(half_win/res*SS)
 
-    # --- trajectoire statique (mono-voiture), halo + trait net ---
+    # --- static trajectory (single car), halo + sharp line ---
     if num_cars == 1:
         act = np.where((status[:,0] == 1) & (poses[:,0,0] < 5000.0))[0]
         if len(act) > 1:
@@ -235,7 +246,7 @@ def _export_video_opencv(output_path, follow=False, show_telemetry=True):
             cv2.polylines(base, pts, False, (53,107,255),  lw*2, cv2.LINE_AA)
 
     def _blend(dst, draw, alpha, pts):
-        """Blend d'un tracé sur la bbox des points seulement (evite une copie pleine frame)."""
+        """Blend a stroke over the points' bbox only (avoids a full-frame copy)."""
         x, y, bw, bh = cv2.boundingRect(pts)
         p = lw*3
         x, y = max(0, x-p), max(0, y-p)
@@ -261,9 +272,9 @@ def _export_video_opencv(output_path, follow=False, show_telemetry=True):
         cv2.fillPoly(dst, [body], col, cv2.LINE_AA)
         cv2.polylines(dst, [body], True, dark, lw, cv2.LINE_AA)
         cv2.fillPoly(dst, [P(_COCKPIT)], dark, cv2.LINE_AA)
-        # liseré clair sur le flanc gauche = volume
+        # light edge on the left flank = depth
         cv2.polylines(dst, [P(_BODY[:4])], False, light, max(1, lw), cv2.LINE_AA)
-        for hy in (.085, -.085):   # phares : cap lisible d'un coup d'oeil
+        for hy in (.085, -.085):   # headlights: heading readable at a glance
             hu, hv = w2p(x + .265*c - hy*s, y + .265*s + hy*c)
             cv2.circle(dst, (int(hu)-ou, int(hv)-ov_), lw, (235,245,255), -1, cv2.LINE_AA)
 
@@ -303,7 +314,7 @@ def _export_video_opencv(output_path, follow=False, show_telemetry=True):
             u0, u1, v0, v1 = u0_t, u1_t, v0_t, v1_t
         frame = base[v0:v1, u0:u1].copy()
 
-        # LiDAR : polygone de visibilité rempli + contour (1 fillPoly au lieu de 100 lignes)
+        # LiDAR: filled visibility polygon + outline (1 fillPoly, not 100 lines)
         if num_cars == 1 and status[i,0] == 1 and poses[i,0,0] < 5000.0:
             x0, y0, th0 = poses[i,0]
             ang = th0 + _LIDAR_REL_ANGLES
@@ -319,7 +330,7 @@ def _export_video_opencv(output_path, follow=False, show_telemetry=True):
                 _draw_car(frame, x, y, th, _BGR_COLORS[cid % len(_BGR_COLORS)], u0, v0,
                           label=team_names[cid] if num_cars > 1 else None)
 
-        # letterbox : aspect préservé (le resize direct déformait la piste)
+        # letterbox: keeps aspect (a direct resize distorted the track)
         sc = min(OUT_W/frame.shape[1], OUT_H/frame.shape[0])
         nw, nh = max(1, int(frame.shape[1]*sc)), max(1, int(frame.shape[0]*sc))
         canvas = np.full((OUT_H, OUT_W, 3), 13, np.uint8)
@@ -332,14 +343,7 @@ def _export_video_opencv(output_path, follow=False, show_telemetry=True):
             lines = [f"Step {i:<4d}  |  t = {i*sim_dt:.2f}s", ""]
             if num_cars > 1:
                 lines.append("-- CLASSEMENT --")
-                if ranks is not None:
-                    order = sorted(range(num_cars),
-                                   key=lambda c: (ranks[i,c], -lap_count[i,c], -progress[i,c]))
-                else:
-                    order = sorted(range(num_cars),
-                                   key=lambda c: (0 if status[i,c] == 2 else (1 if status[i,c] == 1 else 2),
-                                                  -lap_count[i,c], -progress[i,c]))
-                for p, c in enumerate(order, 1):
+                for p, c in enumerate(_order_at(i), 1):
                     st = {1:"active", 2:"FINISHED"}.get(status[i,c], "DNF")
                     lines.append(f" {p} - {team_names[c]:<8s} L{lap_count[i,c]} ({st})")
                 lines.append("")
@@ -371,14 +375,66 @@ def _export_video_opencv(output_path, follow=False, show_telemetry=True):
         if (i+1) % 200 == 0 or i == T-1:
             print(f"Export video : {i+1}/{T} frames ({100*(i+1)//T}%)")
 
+    # --- Carte de fin : le classement final tenu quelques secondes ---
+    # A l'arrivee toutes les voitures sont teleportees hors carte (_finish/_freeze_dnf),
+    # donc geler la derniere frame telle quelle montrerait une piste vide.
+    n_hold = int(round(hold_sec * fps)) if (hold_sec > 0 and num_cars > 0) else 0
+    if n_hold:
+        hs = OUT_H / 720.0
+        rows = [(p, team_names[c], lap_count[T-1,c],
+                 {1:"active", 2:"FINISHED"}.get(status[T-1,c], "DNF"))
+                for p, c in enumerate(_order_at(T-1), 1)]
+        card = cv2.addWeighted(canvas, 0.28, np.zeros_like(canvas), 0.72, 0)
+        pw, ph = int(520*hs), int((86 + 44*len(rows))*hs)
+        x0, y0 = (OUT_W-pw)//2, (OUT_H-ph)//2
+        cv2.rectangle(card, (x0,y0), (x0+pw,y0+ph), (13,13,13), -1)
+        cv2.rectangle(card, (x0,y0), (x0+pw,y0+ph), (95,205,60), max(1, int(2*hs)))
+        cv2.putText(card, "CLASSEMENT FINAL", (x0+int(26*hs), y0+int(50*hs)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.90*hs, (95,205,60), max(1, int(2*hs)), cv2.LINE_AA)
+        for k, (p, nm, lp, st) in enumerate(rows):
+            cv2.putText(card, f"{p}.  {nm:<10s} L{lp}  ({st})",
+                        (x0+int(26*hs), y0+int((88 + 44*k)*hs)), cv2.FONT_HERSHEY_SIMPLEX,
+                        0.60*hs, (120,120,120) if st == "DNF" else (238,238,238),
+                        max(1, int(hs)), cv2.LINE_AA)
+        for _ in range(n_hold):
+            write_frame(card)
+
     close_writer()
     el = time.perf_counter() - t0
-    print(f"Saved -> {output_path} ({T} frames @{OUT_W}x{OUT_H}, SS={SS}, {codec}) "
-          f"in {el:.2f}s ({T/el:.1f} FPS)")
+    nf = T + n_hold
+    print(f"Saved -> {output_path} ({nf} frames @{OUT_W}x{OUT_H}, SS={SS}, {codec}"
+          + (f", +{hold_sec:.1f}s carte de fin" if n_hold else "")
+          + f") in {el:.2f}s ({nf/el:.1f} FPS)")
 
 if args.record:
-    _export_video_opencv(args.record, follow=args.follow, show_telemetry=args.telemetry)
+    _export_video_opencv(args.record, follow=args.follow, show_telemetry=args.telemetry,
+                         hold_sec=args.hold)
     sys.exit(0)
+
+# ---------------------------------------------------------------------------
+# Centerline
+# ---------------------------------------------------------------------------
+def _load_centerline():
+    """(N+1, 2) boucle fermee de la ligne de reference du circuit, ou None."""
+    name = str(ep["map_name"]).strip() if "map_name" in ep else None
+    cands = []
+    if name:
+        cands.append((os.path.join(_SIM_DIR, "maps", name, f"{name}_centerline.csv"), ",", 0, 0, 1))
+        cands.append((os.path.join(_maps_dir, f"{name}_centerline.csv"), ",", 0, 0, 1))
+    cands.append((os.path.join(_maps_dir, "example_waypoints.csv"), ";", 3, 1, 2))
+    for path, delim, skip, xi, yi in cands:
+        if not os.path.exists(path):
+            continue
+        try:
+            d = np.loadtxt(path, delimiter=delim, skiprows=skip, comments="#")
+        except (IOError, ValueError):
+            continue
+        if d.ndim != 2 or len(d) < 2:
+            continue
+        pts = d[:, [xi, yi]]
+        return np.vstack([pts, pts[:1]])
+    return None
+
 
 # ---------------------------------------------------------------------------
 # Matplotlib Setup (GUI and Headless Snapshots only)
@@ -408,6 +464,11 @@ ax_map.set_ylim(track_extent[2], track_extent[3])
 ax_map.set_aspect("equal")
 ax_map.imshow(np.flipud(img), extent=extent, origin="lower",
               cmap="gray_r", alpha=0.85, zorder=1, interpolation="nearest")
+
+# Centerline du circuit (affichage seulement : --record sort avant ce bloc)
+_cl = _load_centerline()
+if _cl is not None:
+    ax_map.plot(_cl[:, 0], _cl[:, 1], color="#0A2463", lw=0.4, alpha=0.95, zorder=2)
 
 if num_cars == 1:
     for cid in range(num_cars):

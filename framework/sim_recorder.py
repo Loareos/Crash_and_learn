@@ -28,6 +28,7 @@ parser.add_argument("--controller",     type=str, default="auto", choices=["auto
 parser.add_argument("--recordings-dir", type=str, default="", help="Directory for saved episodes (default: /app/recordings or recordings/)")
 parser.add_argument("--out",            type=str, default=None, help="Output path (default: <recordings-dir>/episode_XXX.npz)")
 parser.add_argument("--map",            type=str, default="", help="Circuit name (e.g., 'bahrain', 'monaco', 'spa')")
+parser.add_argument("--seed",           type=int, default=None, help="Graine de l'aléa LiDAR. Fournie, l'épisode est rejouable à l'identique")
 args = parser.parse_args()
 
 # Determine recordings directory and ensure parent directories exist
@@ -61,7 +62,7 @@ T = args.steps
 _SPEED   = 2.0
 _LOOKAHEAD = 1.0
 
-from framework.env_simulation import _PARAMS as _EP
+from env_simulation import _PARAMS as _EP
 _WHEELBASE = _EP["lf"] + _EP["lr"]
 _SMIN, _SMAX = _EP["s_min"], _EP["s_max"]
 
@@ -124,7 +125,7 @@ def _onnx_policy(session, obs):
 team_agents = []
 team_names = [f"Car_{i}" for i in range(num_cars)]
 
-from framework.agent_loader import discover_and_load_submissions
+from agent_loader import discover_and_load_submissions
 
 sub_path = args.submission.strip()
 if not sub_path and args.controller in ("auto", "submission"):
@@ -164,7 +165,7 @@ if args.model:
 # ---------------------------------------------------------------------------
 # Sim import
 # ---------------------------------------------------------------------------
-from framework.env_simulation import (
+from env_simulation import (
     reset, get_obs, apply_action, simulation_step, get_step_info, close, _get_sim,
     get_current_map, set_map,
 )
@@ -190,7 +191,7 @@ compute_time = np.zeros((T, num_cars),   dtype=np.float32)
 # ---------------------------------------------------------------------------
 if args.map:
     set_map(args.map)
-reset(num_cars=num_cars)
+reset(num_cars=num_cars, seed=args.seed)
 sim_obj = _get_sim()
 
 t_start = time.perf_counter()

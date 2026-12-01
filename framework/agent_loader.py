@@ -15,6 +15,7 @@ import numpy as np
 def create_dummy_obs() -> Dict[str, Any]:
     """Create a valid dummy observation dict conforming to get_obs() contract."""
     return {
+        "agent_id": 0,
         "lidar": np.full((100,), 5.0, dtype=np.float32),
         "velocity": 0.0,
         "steering": 0.0,
@@ -22,10 +23,14 @@ def create_dummy_obs() -> Dict[str, Any]:
         "lap_count": 0,
         "rank": 1,
         "opponents": {
-            0: {"rel_x": 0.0, "rel_y": 0.0, "rel_dist": 0.0, "rel_yaw": 0.0, "velocity": 0.0, "active": 0},
-            1: {"rel_x": 0.0, "rel_y": 0.0, "rel_dist": 0.0, "rel_yaw": 0.0, "velocity": 0.0, "active": 0},
-            2: {"rel_x": 0.0, "rel_y": 0.0, "rel_dist": 0.0, "rel_yaw": 0.0, "velocity": 0.0, "active": 0},
-            3: {"rel_x": 0.0, "rel_y": 0.0, "rel_dist": 0.0, "rel_yaw": 0.0, "velocity": 0.0, "active": 0},
+            0: {"x_rel": 0.0, "y_rel": 0.0, "yaw_rel": 0.0, "speed": 0.0,
+                "progress": 0.0, "lap_count": 0, "status": 0},
+            1: {"x_rel": 0.0, "y_rel": 0.0, "yaw_rel": 0.0, "speed": 0.0,
+                "progress": 0.0, "lap_count": 0, "status": 0},
+            2: {"x_rel": 0.0, "y_rel": 0.0, "yaw_rel": 0.0, "speed": 0.0,
+                "progress": 0.0, "lap_count": 0, "status": 0},
+            3: {"x_rel": 0.0, "y_rel": 0.0, "yaw_rel": 0.0, "speed": 0.0,
+                "progress": 0.0, "lap_count": 0, "status": 0},
         },
     }
 
@@ -34,14 +39,21 @@ def create_dummy_info() -> Dict[str, Any]:
     """Create a valid dummy info dict conforming to get_step_info() contract."""
     return {
         "step_count": 0,
-        "collisions": {"wall": [False] * 4, "vehicle": [False] * 4},
-        "opponents_mask": [True, False, False, False],
-        "agent_status": [1, 0, 0, 0],
+        "time_elapsed": 0.0,
+        "ranks": {0: 1, 1: 2, 2: 3, 3: 4},
+        "collisions": {
+            "wall":    {i: False for i in range(4)},
+            "vehicle": {i: False for i in range(4)},
+        },
+        "progress_delta": {i: 0.0 for i in range(4)},
+        "lap_complete": {i: False for i in range(4)},
+        "stagnation": {i: False for i in range(4)},
         "friction_current": 1.0,
-        "lap_complete": [False] * 4,
-        "stagnation": [False] * 4,
-        "lap_times": {0: [], 1: [], 2: [], 3: []},
-        "max_progress": [0.0] * 4,
+        "opponents_mask": np.array([True, False, False, False]),
+        "agent_status": {0: 1, 1: 0, 2: 0, 3: 0},
+        "lap_times": {i: [] for i in range(4)},
+        "race_over": False,
+        "max_progress": {i: 0.0 for i in range(4)},
     }
 
 
