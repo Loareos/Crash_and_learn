@@ -30,9 +30,7 @@ RUN pip install --no-cache-dir \
         "matplotlib==3.11.0" \
         "opencv-python-headless" \
         "tensorboard" \
-        "pytest" \
-        "gymnasium==1.2.2" \
-        "stable-baselines3==2.7.0"
+        "pytest"
 
 # torch — CPU-ONLY build, from PyTorch's cpu index.
 # The default PyPI wheel drags in ~2.7 GB of CUDA runtime that nothing here uses:
@@ -61,7 +59,7 @@ RUN pip install --no-cache-dir \
 COPY . /app
 
 # Engine modules are imported by path; PYTHONPATH points at the gym/ subdirectory
-ENV PYTHONPATH=/app:/app/gym
+ENV PYTHONPATH=/app/gym
 # Default headless matplotlib backend — can be overridden at runtime for TkAgg
 ENV MPLBACKEND=Agg
 

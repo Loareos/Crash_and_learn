@@ -73,6 +73,8 @@ docker compose run --rm -e DISPLAY=$DISPLAY -v /tmp/.X11-unix:/tmp/.X11-unix rep
 | **Click + Drag** | Pan across the circuit |
 | **Double-Click / `R`** | Reset camera and zoom |
 
+> **Ranking.** Each car starts from its own grid slot and finishes on that same slot, so every car covers exactly the same distance. The ranking compares distance covered, not on-screen position: a back-row car can lead the ranking while looking behind.
+
 #### Export MP4 video
 
 Record the full replay as an MP4 video (headless, no display needed):
@@ -100,12 +102,17 @@ The image ships what the simulation and the submission need, and nothing else:
 `numpy`, `numba`, `scipy`, `Pillow`, `pyyaml`, `imageio`, `matplotlib`, `tensorboard`, `pytest`,
 plus the pinned ONNX toolchain `torch` / `onnx` / `onnxscript` / `onnxruntime`.
 
-**Your training stack is yours to install** — `gymnasium` for your `env.py`, and whatever
-framework you picked on top. Add it to the image (or to your own layer on top of it):
+**Your training stack is yours to install** — the framework is your call. Add it to the image
+(or to your own layer on top of it):
 
 ```bash
-pip install "gymnasium>=1.0,<2.0" stable-baselines3
+pip install <your-training-stack>
 ```
+
+Any framework works as long as what you submit is a `model.onnx` at **opset ≤ 17** that the
+pinned `onnxruntime` can load, and `agent.py` imports nothing but `onnxruntime` and `numpy`.
+`torch` is already in the image and exports ONNX natively; anything else (TensorFlow/Keras,
+JAX, scikit-learn, ...) needs its own ONNX exporter, which you install alongside it.
 
 > Do not change the pinned `torch` / `onnx` / `onnxruntime` versions: they are what makes
 > your exported model loadable by the tournament runtime.
@@ -122,6 +129,27 @@ docker compose run --rm sim python train.py
 # Launch TensorBoard in background (open http://localhost:6006)
 docker compose up -d tensorboard
 ```
+
+### Observing opponents
+
+`obs["opponents"]` always holds the four fixed slots `0..3` (your own slot and any slot
+without a car are zero-filled). Each slot is a dict, expressed **in your car's frame**:
+
+```python
+obs["opponents"][slot] = {
+    "x_rel":     float,  # m, ego frame (forward = +x)
+    "y_rel":     float,  # m, ego frame (left = +y)
+    "yaw_rel":   float,  # rad, relative heading, wrapped to [-pi, pi]
+    "speed":     float,  # m/s, that opponent's scalar speed
+    "progress":  float,  # [0.0, 1.0), that opponent's own-start lap phase
+    "lap_count": int,    # that opponent's completed laps
+    "status":    int,    # 0 = inactive / DNF, 1 = active, 2 = finished
+}
+```
+
+> Only a slot with `status == 1` carries meaningful geometry. Any other slot — empty, your
+> own, DNF (`0`) or already finished (`2`) — is zero-filled, which would read as a car sitting
+> exactly at your position. Filter on `status == 1` before using `x_rel` / `y_rel`.
 
 ### Submission structure
 
@@ -163,7 +191,22 @@ docker compose run --rm sim python verify_submission.py --submission submission/
 
 ## 🗺️ Switching Circuits / Maps
 
-26 circuits are available under `maps/<Name>/` : Austin, BrandsHatch, Budapest, Catalunya, Hockenheim, IMS, Melbourne, MexicoCity, Montreal, Monza, MoscowRaceway, Nuerburgring, Oschersleben, Sakhir, SaoPaulo, Sepang, Shanghai, Silverstone, Sochi, Spa, Spielberg, YasMarina, Zandvoort, example.
+### Track width
+
+`maps/<Name>/<Name>_centerline.csv` holds `x_m, y_m, w_tr_right_m, w_tr_left_m`: the
+last two columns are the **half-widths** of the corridor, right and left of the
+centerline, measured per waypoint on the occupancy image by `maps/measure_widths.py`.
+
+They are **not** the same on every circuit. The corridor ranges from about **1.44 m
+(Montreal)** to **2.60 m (Brands Hatch)**, and varies along a lap. Upstream
+(`f1tenth_racetracks`) shipped a flat `1.1, 1.1` on every row, inherited from a 1:10
+downscale done at a fixed 2.20 m; the per-circuit rescaling that followed never
+corrected those columns. They are now measured values, so an agent can rely on them.
+
+A car is declared **DNF for leaving the track** once its centre passes the local
+half-width plus a 1.00 m tolerance (`_OFFTRACK_MARGIN_M`).
+
+24 circuits are available under `maps/<Name>/` : Austin, BrandsHatch, Budapest, Catalunya, Hockenheim, IMS, Melbourne, MexicoCity, Montreal, Monza, MoscowRaceway, Nuerburgring, Oschersleben, Sakhir, SaoPaulo, Sepang, Shanghai, Silverstone, Sochi, Spa, Spielberg, YasMarina, Zandvoort, example.
 
 ```python
 from env_simulation import set_map, get_available_maps, reset, get_obs, apply_action, simulation_step, get_step_info, close
@@ -185,6 +228,8 @@ for _ in range(500):
         break
 close()
 ```
+
+> **Counting laps.** `info["lap_complete"][id]` is an edge signal: it is `True` only on the step a lap is booked (including the last one). For the number of laps already done, read the absolute counter `obs["lap_count"]` — it lives in `get_obs()`, not in `get_step_info()`.
 
 ---
 
