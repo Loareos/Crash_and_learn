@@ -55,6 +55,10 @@ RUN pip install --no-cache-dir \
 # The image ships the simulation and the ONNX toolchain — everything needed to run
 # a race and to produce a model the tournament can load. Your training stack
 # (gymnasium, stable-baselines3, your own loop, ...) is yours to install.
+RUN pip install --no-cache-dir \
+    gym==0.26.2 \
+    gymnasium \
+    stable-baselines3
 
 COPY . /app
 
