@@ -31,6 +31,8 @@ class CrashLearnEnv(gym.Env):
 
     def __init__(self):
         super().__init__()
+        self.current_x = 0.0
+        self.current_y = 0.0 
         observation_size = (
             100+
             1+
@@ -55,6 +57,10 @@ class CrashLearnEnv(gym.Env):
         super().reset(seed=seed)
         env_sim.reset(NUM_CARS)
         obs = env_sim.get_obs(0)
+
+        self.current_x = env_sim._get_sim()._sim.agents[0].state[0]
+        self.current_y = env_sim._get_sim()._sim.agents[0].state[1]
+
         info = env_sim.get_step_info()
         state = preprocess_observation(obs, info)
         self.last_observation = state
@@ -72,6 +78,12 @@ class CrashLearnEnv(gym.Env):
         )
         env_sim.simulation_step()
         obs = env_sim.get_obs(0)
+        self.current_x = float(
+            env_sim._get_sim()._sim.agents[0].state[0]
+        )
+        self.current_y = float(
+            env_sim._get_sim()._sim.agents[0].state[1]
+        )
         info = env_sim.get_step_info()
         state = preprocess_observation(obs, info)
         reward = calculate_reward(obs, info, action)
