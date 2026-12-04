@@ -3,6 +3,7 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.callbacks import BaseCallback
 
 from environment import CrashLearnEnv
+import env_simulation as env_sim
 
 import json
 import os
@@ -14,14 +15,23 @@ class LiveCallBack(BaseCallback):
     def _on_step(self):
         try:
             env = self.training_env.envs[0].unwrapped
+            crashed = False
+            try:
+                crashed = bool(env_sim.get_step_info()["collisions"]["wall"][0])
+            except:
+                pass
             data = {
                 "reward": float(self.locals["rewards"][0]),
-                "step": self.num_timesteps,
-                "x": env.current_x,
-                "y": env.current_y,
+                "episode_reward": float(env.episode_reward),
+                "step": int(self.num_timesteps),
+                "x": float(env.current_x),
+                "y": float(env.current_y),
+                "crashed": bool(crashed),
+                "terminated": bool(self.locals["dones"][0])
             }
-            with open("live_state.json", "w") as f:
+            with open("live_state.tmp", "w") as f:
                 json.dump(data, f)
+            os.replace("live_state.tmp", "live_state.json")
         except Exception as e:
             print(e)
 

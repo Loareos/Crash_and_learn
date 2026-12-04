@@ -2,6 +2,8 @@ const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
 
 let trajectory = [];
+let crashes = [];
+let lastCrash = false;
 
 let mapInfo = null;
 let trackImage = null;
@@ -29,12 +31,40 @@ async function loop()
 {
     try
     {
-        const data = await fetch("/live_state.json?" + Date.now()).then(r => r.json());
+        let data;
+        try {
+            const response = await fetch("/live_state.json?" + Date.now());
+            data = await response.json();
+        } catch {
+            setTimeout(loop, 50);
+            return
+        }
+
+        // const data = await fetch("/live_state.json?" + Date.now()).then(r => r.json());
         document.getElementById("step").innerText = data.step;
         document.getElementById("reward").innerText = data.reward.toFixed(2);
+        document.getElementById("episode_reward").innerText = data.episode_reward.toFixed(2);
+
+        data.episode_reward.toFixed(2);
+        if (data.terminated)
+        {
+            trajectory = [];
+        }
 
         if (data.x !== undefined && data.y !== undefined)
         {
+            if (data.crashed && !lastCrash)
+            {
+                crashes.push({
+                    x: data.x,
+                    y: data.y
+                });
+
+                trajectory = [];
+            }
+
+            lastCrash = data.crashed;
+
             trajectory.push({
                 x: data.x,
                 y: data.y
@@ -43,6 +73,24 @@ async function loop()
 
         ctx.clearRect(0,0,canvas.width,canvas.height);
         ctx.drawImage(trackImage,0,0,canvas.width,canvas.height);
+        
+        for (const c of crashes)
+        {
+            const p = worldToScreen(c.x,c.y);
+
+            ctx.strokeStyle = "red";
+            ctx.lineWidth = 4;
+
+            ctx.beginPath();
+            ctx.moveTo(p.x - 10, p.y - 10);
+            ctx.lineTo(p.x + 10, p.y + 10);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(p.x + 10, p.y - 10);
+            ctx.lineTo(p.x - 10, p.y + 10);
+            ctx.stroke();
+        }
 
         if (trajectory.length > 1)
         {

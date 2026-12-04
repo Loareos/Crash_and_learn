@@ -26,6 +26,8 @@ def calculate_reward(obs, info, action):
     progress_delta = info["progress_delta"][0]
     reward += progress_delta * 100.0
     reward += obs["velocity"] * 0.05
+    if info["lap_complete"][0]:
+        reward += 1000.0
     if info["collisions"]["wall"][0]:
         reward -= 100.0
     if info["stagnation"][0]:
