@@ -1,29 +1,48 @@
-const canvas = document.getElementById("canvas");
-const ctx = canvas.getContext("2d");
-
-let trajectory = [];
-let crashes = [];
-let lastCrash = false;
-
-let mapInfo = null;
-let trackImage = null;
+let mapsInfo = [];
+let mapViews = {};
 
 async function loadMap()
 {
-    mapInfo = await fetch("/web/map_info.json").then(r => r.json());
-    trackImage = new Image();
-    trackImage.src = mapInfo.image;
-    await trackImage.decode();
+    mapsInfo = await fetch("/web/map_info.json").then(r => r.json());
 }
 
-function worldToScreen(x, y)
+async function createMapView(mapName)
 {
-    const px = (x - mapInfo.origin_x) / mapInfo.resolution;
-    const py = trackImage.height - ((y - mapInfo.origin_y) / mapInfo.resolution);
+    if (mapViews[mapName])
+        return;
+    const map = mapsInfo.find(m => m.name === mapName);
+    if (!map)
+        return;
+    const container = document.getElementById("maps-container");
+    const div = document.createElement("div");
+    div.innerHTML = `
+            <h2>${map.name}</h2>
+        <canvas
+            id="${map.name}"
+            width="500"
+            height="350">
+        </canvas>
+    `;
+    container.appendChild(div);
+    const img = new Image();
+    img.src = map.image;
+    await img.decode();
+    mapViews[mapName] = {
+        info: map,
+        image: img,
+        canvas: document.getElementById(mapName),
+        trajectory: []
+    };
+}
+
+function worldToScreen(map, x, y)
+{
+    const px = (x - map.origin_x) / map.resolution;
+    const py = mapViews[map.name].image.height - ((y - map.origin_y) / map.resolution);
 
     return {
-        x: px * canvas.width / trackImage.width,
-        y: py * canvas.height / trackImage.height
+        x: px,
+        y: py
     };
 }
 
@@ -31,109 +50,74 @@ async function loop()
 {
     try
     {
-        let data;
-        try {
-            const response = await fetch("/live_state.json?" + Date.now());
-            data = await response.json();
-        } catch {
-            setTimeout(loop, 50);
-            return
-        }
+        const state = await fetch("/live_state.json?" + Date.now()).then(r => r.json());
+        document
+            .getElementById("step")
+            .innerText = state.step;
 
-        // const data = await fetch("/live_state.json?" + Date.now()).then(r => r.json());
-        document.getElementById("step").innerText = data.step;
-        document.getElementById("reward").innerText = data.reward.toFixed(2);
-        document.getElementById("episode_reward").innerText = data.episode_reward.toFixed(2);
-
-        data.episode_reward.toFixed(2);
-        if (data.terminated)
+        for(const worker of state.workers)
         {
-            trajectory = [];
-        }
+            await createMapView(worker.map);
+            const view = mapViews[worker.map];
+            if (!view)
+                continue;
+            const canvas = view.canvas;
+            const ctx = canvas.getContext("2d");
+            const map = view.info;
+            const img = view.image;
 
-        if (data.x !== undefined && data.y !== undefined)
-        {
-            if (data.crashed && !lastCrash)
-            {
-                crashes.push({
-                    x: data.x,
-                    y: data.y
-                });
-
-                trajectory = [];
-            }
-
-            lastCrash = data.crashed;
-
-            trajectory.push({
-                x: data.x,
-                y: data.y
+            view.trajectory.push({
+                x: worker.x,
+                y: worker.y
             });
-        }
 
-        ctx.clearRect(0,0,canvas.width,canvas.height);
-        ctx.drawImage(trackImage,0,0,canvas.width,canvas.height);
-        
-        for (const c of crashes)
-        {
-            const p = worldToScreen(c.x,c.y);
-
-            ctx.strokeStyle = "red";
-            ctx.lineWidth = 4;
-
-            ctx.beginPath();
-            ctx.moveTo(p.x - 10, p.y - 10);
-            ctx.lineTo(p.x + 10, p.y + 10);
-            ctx.stroke();
-
-            ctx.beginPath();
-            ctx.moveTo(p.x + 10, p.y - 10);
-            ctx.lineTo(p.x - 10, p.y + 10);
-            ctx.stroke();
-        }
-
-        if (trajectory.length > 1)
-        {
-            ctx.strokeStyle = "red";
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            const first = worldToScreen(trajectory[0].x,trajectory[0].y);
-            ctx.moveTo(first.x,first.y);
-
-            for (const point of trajectory)
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            ctx.drawImage(img,0,0,canvas.width,canvas.height);
+            
+            if (view.trajectory.length > 1)
             {
-                const p =worldToScreen(point.x,point.y);
-                ctx.lineTo(p.x,p.y);
+                ctx.strokeStyle = "red";
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+
+                let first = worldToScreen(
+                    map,
+                    view.trajectory[0].x,
+                    view.trajectory[0].y
+                );
+                first.x *= canvas.width / img.width;
+                first.y *= canvas.height / img.height;
+                ctx.moveTo(first.x, first.y);
+
+                for(const point of view.trajectory)
+                {
+                    let p = worldToScreen(map, point.x, point.y);
+                    p.x *= canvas.width / img.width;
+                    p.y *= canvas.height / img.height;
+                    ctx.lineTo(p.x, p.y);
+                }
+
+                ctx.stroke();
             }
 
-            ctx.stroke();
-        }
-
-        if (trajectory.length > 0)
-        {
-            const current =
-                worldToScreen(
-                    trajectory[trajectory.length - 1].x,
-                    trajectory[trajectory.length - 1].y
-                );
-
-            ctx.fillStyle = "lime";
+            const current = view.trajectory[view.trajectory.length -1];
+            let p = worldToScreen(map, current.x, current.y);
+            p.x *= canvas.width / img.width;
+            p.y *= canvas.height / img.height;
+            ctx.fillStyle="lime";
             ctx.beginPath();
-            ctx.arc(current.x,current.y,8,0,Math.PI * 2);
+            ctx.arc(p.x, p.y, 6, 0, Math.PI*2);
             ctx.fill();
         }
-    }
-    catch(e)
-    {
+    } catch(e) {
         console.error(e);
     }
 
-    setTimeout(loop,50);
+    setTimeout(loop,100);
 }
 
-(async () =>
+(async () => 
 {
-    await loadMap();
-
+    await loadMap(); 
     loop();
 })();

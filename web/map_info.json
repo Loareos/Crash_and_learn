@@ -1,6 +1,163 @@
-{
-    "image": "../maps/examples/example_map.png",
-    "resolution": 0.0625,
-    "origin_x": -78.21853769831466,
-    "origin_y": -44.37590462453829
-}
+[
+    {
+        "name": "Hockenheim",
+        "image": "/maps/Hockenheim/Hockenheim_map.png",
+        "resolution": 0.06702,
+        "origin_x": -19.911213834397966,
+        "origin_y": -50.87622999687852
+    },
+    {
+        "name": "Austin",
+        "image": "/maps/Austin/Austin_map.png",
+        "resolution": 0.08089,
+        "origin_x": -21.25772567260448,
+        "origin_y": -70.80398789934522
+    },
+    {
+        "name": "Sepang",
+        "image": "/maps/Sepang/Sepang_map.png",
+        "resolution": 0.05944,
+        "origin_x": -66.15462837870969,
+        "origin_y": -58.7392475352799
+    },
+    {
+        "name": "Oschersleben",
+        "image": "/maps/Oschersleben/Oschersleben_map.png",
+        "resolution": 0.04295,
+        "origin_x": -55.07650228661655,
+        "origin_y": -33.57884064395765
+    },
+    {
+        "name": "Spa",
+        "image": "/maps/Spa/Spa_map.png",
+        "resolution": 0.09267,
+        "origin_x": -76.27387694462932,
+        "origin_y": -147.33397683885576
+    },
+    {
+        "name": "Silverstone",
+        "image": "/maps/Silverstone/Silverstone_map.png",
+        "resolution": 0.07712,
+        "origin_x": -43.82482139791572,
+        "origin_y": -52.30388391024793
+    },
+    {
+        "name": "Nuerburgring",
+        "image": "/maps/Nuerburgring/Nuerburgring_map.png",
+        "resolution": 0.07542,
+        "origin_x": -98.11326416920916,
+        "origin_y": -106.53776182200401
+    },
+    {
+        "name": "Budapest",
+        "image": "/maps/Budapest/Budapest_map.png",
+        "resolution": 0.06446,
+        "origin_x": -60.229461062734515,
+        "origin_y": -21.68761063512184
+    },
+    {
+        "name": "YasMarina",
+        "image": "/maps/YasMarina/YasMarina_map.png",
+        "resolution": 0.07314,
+        "origin_x": -63.668374337708805,
+        "origin_y": -64.68282000152614
+    },
+    {
+        "name": "Catalunya",
+        "image": "/maps/Catalunya/Catalunya_map.png",
+        "resolution": 0.06016,
+        "origin_x": -91.90749878749725,
+        "origin_y": -75.75284314488522
+    },
+    {
+        "name": "MoscowRaceway",
+        "image": "/maps/MoscowRaceway/MoscowRaceway_map.png",
+        "resolution": 0.0554,
+        "origin_x": -100.98046127566786,
+        "origin_y": -36.346689411228084
+    },
+    {
+        "name": "Zandvoort",
+        "image": "/maps/Zandvoort/Zandvoort_map.png",
+        "resolution": 0.05109,
+        "origin_x": -19.704744951133563,
+        "origin_y": -57.90249552267154
+    },
+    {
+        "name": "Montreal",
+        "image": "/maps/Montreal/Montreal_map.png",
+        "resolution": 0.07134,
+        "origin_x": -89.38488117741169,
+        "origin_y": -31.937534079976547
+    },
+    {
+        "name": "Melbourne",
+        "image": "/maps/Melbourne/Melbourne_map.png",
+        "resolution": 0.09009,
+        "origin_x": -81.75675943118459,
+        "origin_y": -49.98378618463543
+    },
+    {
+        "name": "BrandsHatch",
+        "image": "/maps/BrandsHatch/BrandsHatch_map.png",
+        "resolution": 0.05005,
+        "origin_x": -39.42711136508635,
+        "origin_y": -88.20832098289893
+    },
+    {
+        "name": "Monza",
+        "image": "/maps/Monza/Monza_map.png",
+        "resolution": 0.09585,
+        "origin_x": -49.83928924498067,
+        "origin_y": -50.50904922690367
+    },
+    {
+        "name": "Sakhir",
+        "image": "/maps/Sakhir/Sakhir_map.png",
+        "resolution": 0.05695,
+        "origin_x": -26.16613846019197,
+        "origin_y": -46.60161969973893
+    },
+    {
+        "name": "Sochi",
+        "image": "/maps/Sochi/Sochi_map.png",
+        "resolution": 0.08501,
+        "origin_x": -156.29705697778897,
+        "origin_y": -120.87730224217698
+    },
+    {
+        "name": "Shanghai",
+        "image": "/maps/Shanghai/Shanghai_map.png",
+        "resolution": 0.06505,
+        "origin_x": -75.7934346866365,
+        "origin_y": -35.95358066976158
+    },
+    {
+        "name": "SaoPaulo",
+        "image": "/maps/SaoPaulo/SaoPaulo_map.png",
+        "resolution": 0.04877,
+        "origin_x": -27.988851027944648,
+        "origin_y": -33.41588383183014
+    },
+    {
+        "name": "Spielberg",
+        "image": "/maps/Spielberg/Spielberg_map.png",
+        "resolution": 0.05796,
+        "origin_x": -84.85359914210505,
+        "origin_y": -36.30299725862132
+    },
+    {
+        "name": "IMS",
+        "image": "/maps/IMS/IMS_map.png",
+        "resolution": 0.06367,
+        "origin_x": -39.03821531719723,
+        "origin_y": -49.23719918529264
+    },
+    {
+        "name": "MexicoCity",
+        "image": "/maps/MexicoCity/MexicoCity_map.png",
+        "resolution": 0.06991,
+        "origin_x": -47.26438405496835,
+        "origin_y": -110.2481836331018
+    }
+]

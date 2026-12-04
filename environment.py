@@ -29,8 +29,9 @@ class CrashLearnEnv(gym.Env):
     
     metadata = {"render_mode": []}
 
-    def __init__(self):
+    def __init__(self, map_name):
         super().__init__()
+        self.map_name = map_name
         self.current_x = 0.0
         self.current_y = 0.0 
         self.episode_reward = 0.0
@@ -54,8 +55,9 @@ class CrashLearnEnv(gym.Env):
         )
         self.last_observation = None
 
-    def reset(self, *, seed=None, options=None):
+    def reset(self, *, seed=None):
         super().reset(seed=seed)
+        env_sim.set_map(self.map_name)
         env_sim.reset(NUM_CARS)
         obs = env_sim.get_obs(0)
 
